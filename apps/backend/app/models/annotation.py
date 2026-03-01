@@ -41,9 +41,9 @@ class Annotation(Base):
     # Confidence score (for pre-annotations)
     confidence: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
-    # Attributes and metadata
+    # Attributes and extra data
     attributes: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
-    metadata: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
+    extra_data: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
 
     # Review status
     is_reviewed: Mapped[bool] = mapped_column(default=False)

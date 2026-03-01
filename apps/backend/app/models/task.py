@@ -35,7 +35,7 @@ class Task(Base):
     status: Mapped[str] = mapped_column(String(20), default="pending")  # pending, in_progress, completed, reviewed
     priority: Mapped[int] = mapped_column(Integer, default=0)
     due_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
-    metadata: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    extra_data: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
