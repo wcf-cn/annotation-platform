@@ -56,7 +56,7 @@ logs/
 
 # Uploaded files (development)
 uploads/
-models/
+/models/
 
 # Test coverage
 htmlcov/
