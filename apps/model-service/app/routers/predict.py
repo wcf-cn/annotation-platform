@@ -21,6 +21,12 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+# Security: Maximum image size in bytes (100MB)
+MAX_IMAGE_SIZE = 100 * 1024 * 1024
+
+# Security: Maximum image dimension (width or height in pixels)
+MAX_DIMENSION = 10000
+
 # Global model manager (initialized in main.py)
 _model_manager = None
 
@@ -42,13 +48,74 @@ def set_model_manager(manager):
     _model_manager = manager
 
 
+class ImageValidationError(ValueError):
+    """Raised when image validation fails."""
+    pass
+
+
+def validate_image_size(image_bytes: bytes) -> None:
+    """
+    Validate the size of decoded image bytes.
+
+    Args:
+        image_bytes: Raw bytes of the image
+
+    Raises:
+        ImageValidationError: If the image exceeds MAX_IMAGE_SIZE
+    """
+    size = len(image_bytes)
+    if size > MAX_IMAGE_SIZE:
+        raise ImageValidationError(
+            f"Image size ({size} bytes) exceeds maximum allowed "
+            f"({MAX_IMAGE_SIZE} bytes)"
+        )
+
+
+def validate_image_dimensions(image: Image.Image) -> None:
+    """
+    Validate image dimensions.
+
+    Args:
+        image: PIL Image to validate
+
+    Raises:
+        ImageValidationError: If image dimensions exceed MAX_DIMENSION
+    """
+    width, height = image.size
+
+    if width > MAX_DIMENSION or height > MAX_DIMENSION:
+        raise ImageValidationError(
+            f"Image dimensions ({width}x{height}) exceed maximum allowed "
+            f"({MAX_DIMENSION}x{MAX_DIMENSION})"
+        )
+
+    if width <= 0 or height <= 0:
+        raise ImageValidationError(
+            f"Invalid image dimensions: {width}x{height}"
+        )
+
+
 def decode_image(image_data: str) -> Image.Image:
     """
-    Decode base64 image data to PIL Image.
+    Decode base64 image data to PIL Image with security validation.
 
     Handles both:
     - Raw base64: "iVBORw0KGgo..."
     - Data URI: "data:image/png;base64,iVBORw0KGgo..."
+
+    Security validations:
+    - Maximum image size (100MB)
+    - Maximum image dimensions (10000x10000)
+
+    Args:
+        image_data: Base64 encoded image string
+
+    Returns:
+        PIL Image object
+
+    Raises:
+        ImageValidationError: If validation fails
+        ValueError: If decoding fails
     """
     # Handle data URI prefix
     if image_data.startswith("data:"):
@@ -56,9 +123,34 @@ def decode_image(image_data: str) -> Image.Image:
         image_data = image_data.split(",", 1)[1]
 
     try:
+        # Decode base64
         image_bytes = base64.b64decode(image_data)
+
+        # Security: Validate size before loading
+        validate_image_size(image_bytes)
+
+        # Load image
         image = Image.open(io.BytesIO(image_bytes))
+
+        # Security: Validate dimensions
+        validate_image_dimensions(image)
+
+        # Ensure image is loaded (detects some corrupted images)
+        image.load()
+
         return image
+
+    except ImageValidationError:
+        # Re-raise validation errors
+        raise
+    except base64.binascii.Error as e:
+        raise ValueError(f"Invalid base64 encoding: {e}")
+    except Image.UnidentifiedImageError as e:
+        raise ValueError(f"Unsupported image format: {e}")
+    except Image.DecompressionBombError as e:
+        raise ImageValidationError(
+            f"Image exceeds decompression bomb limit: {e}"
+        )
     except Exception as e:
         raise ValueError(f"Failed to decode image: {e}")
 
@@ -87,9 +179,14 @@ async def predict(
             detail=f"Model not found: {request.model_id}",
         )
 
-    # Decode image
+    # Decode and validate image
     try:
         image = decode_image(request.image)
+    except ImageValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=str(e),
+        )
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -146,16 +243,21 @@ async def batch_predict(
             detail=f"Model not found: {request.model_id}",
         )
 
-    # Decode images
+    # Decode and validate images
     images = []
     for i, image_data in enumerate(request.images):
         try:
             image = decode_image(image_data)
             images.append(image)
+        except ImageValidationError as e:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"Image {i}: {str(e)}",
+            )
         except ValueError as e:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Failed to decode image {i}: {str(e)}",
+                detail=f"Image {i}: {str(e)}",
             )
 
     # Run batch prediction

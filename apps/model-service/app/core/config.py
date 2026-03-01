@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     MODEL_CACHE_DIR: str = "/tmp/model_cache"
 
     # Auth
-    API_KEYS: str = ""  # Comma-separated API keys
+    API_KEY_HASHES: str = ""  # Comma-separated bcrypt hashes of API keys
     SKIP_AUTH_FOR_INTERNAL: bool = True
 
     # GPU
@@ -56,11 +56,11 @@ class Settings(BaseSettings):
         case_sensitive = True
 
     @property
-    def valid_api_keys(self) -> List[str]:
-        """Parse API keys from comma-separated string."""
-        if not self.API_KEYS:
+    def api_key_hashes(self) -> List[str]:
+        """Parse API key hashes from comma-separated string."""
+        if not self.API_KEY_HASHES:
             return []
-        return [key.strip() for key in self.API_KEYS.split(",") if key.strip()]
+        return [h.strip() for h in self.API_KEY_HASHES.split(",") if h.strip()]
 
     @property
     def use_gpu(self) -> bool:
