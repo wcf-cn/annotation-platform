@@ -37,6 +37,7 @@ async def health_check():
 
 
 # Include routers
-from app.api import auth
+from app.api import auth, projects
 
 app.include_router(auth.router, prefix=f"{settings.API_PREFIX}/auth", tags=["auth"])
+app.include_router(projects.router, prefix=f"{settings.API_PREFIX}/projects", tags=["projects"])

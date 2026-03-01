@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, List, Optional
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import UUID
@@ -10,6 +10,7 @@ from app.core.database import Base
 
 if TYPE_CHECKING:
     from app.models.team import Team
+    from app.models.project import Project
 
 
 class User(Base):
@@ -33,8 +34,11 @@ class User(Base):
 
     # Relationships
     team: Mapped[Optional["Team"]] = relationship("Team", back_populates="members")
-    led_teams: Mapped[list["Team"]] = relationship(
+    led_teams: Mapped[List["Team"]] = relationship(
         "Team", foreign_keys="Team.leader_id", back_populates="leader"
+    )
+    projects: Mapped[List["Project"]] = relationship(
+        "Project", back_populates="creator"
     )
 
     def __repr__(self) -> str:
