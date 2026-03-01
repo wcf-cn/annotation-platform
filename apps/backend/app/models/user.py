@@ -11,6 +11,9 @@ from app.core.database import Base
 if TYPE_CHECKING:
     from app.models.team import Team
     from app.models.project import Project
+    from app.models.task import Task
+    from app.models.image import Image
+    from app.models.annotation import Annotation
 
 
 class User(Base):
@@ -39,6 +42,18 @@ class User(Base):
     )
     projects: Mapped[List["Project"]] = relationship(
         "Project", back_populates="creator"
+    )
+    assigned_tasks: Mapped[List["Task"]] = relationship(
+        "Task", foreign_keys="Task.assignee_id", back_populates="assignee"
+    )
+    reviewing_tasks: Mapped[List["Task"]] = relationship(
+        "Task", foreign_keys="Task.reviewer_id", back_populates="reviewer"
+    )
+    uploaded_images: Mapped[List["Image"]] = relationship(
+        "Image", back_populates="uploader"
+    )
+    created_annotations: Mapped[List["Annotation"]] = relationship(
+        "Annotation", foreign_keys="Annotation.annotator_id", back_populates="annotator"
     )
 
     def __repr__(self) -> str:
