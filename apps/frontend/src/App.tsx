@@ -7,6 +7,7 @@ import DashboardPage from './pages/DashboardPage'
 import ProjectsPage from './pages/ProjectsPage'
 import ImagesPage from './pages/ImagesPage'
 import TasksPage from './pages/TasksPage'
+import AnnotationWorkspace from './pages/AnnotationWorkspace'
 
 function App() {
   const location = useLocation()
@@ -43,6 +44,7 @@ function App() {
                   <Route path="/projects" element={<ProjectsPage />} />
                   <Route path="/images" element={<ImagesPage />} />
                   <Route path="/tasks" element={<TasksPage />} />
+                  <Route path="/annotate/:taskId" element={<AnnotationWorkspace />} />
                   <Route path="/" element={<Navigate to="/dashboard" replace />} />
                 </Routes>
               </MainLayout>
