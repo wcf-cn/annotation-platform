@@ -61,34 +61,6 @@ class TaskDetailResponse(TaskResponse):
     task_images: List[TaskImageResponse] = []
 
 
-# Image Schemas
-class ImageBase(BaseModel):
-    original_filename: str
-
-
-class ImageCreate(BaseModel):
-    pass  # Upload handled separately
-
-
-class ImageResponse(BaseModel):
-    id: uuid.UUID
-    filename: str
-    original_filename: str
-    file_size: int
-    width: int
-    height: int
-    format: str
-    uploaded_by: Optional[uuid.UUID] = None
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
-
-
-class ImageDetailResponse(ImageResponse):
-    metadata: Optional[dict[str, Any]] = None
-
-
 # Annotation Schemas
 class AnnotationDataBase(BaseModel):
     """Base for annotation data - extended by specific types"""

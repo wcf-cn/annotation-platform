@@ -2,13 +2,13 @@ import { Button, Space, Select, Tooltip, Divider } from 'antd'
 import {
   SelectOutlined,
   BorderOutlined,
-  DrawSquareOutlined,
   AimOutlined,
   DeleteOutlined,
   UndoOutlined,
   RedoOutlined,
   ZoomInOutlined,
   ZoomOutOutlined,
+  EditOutlined,
 } from '@ant-design/icons'
 
 interface AnnotationToolbarProps {
@@ -47,7 +47,7 @@ export default function AnnotationToolbar({
   const tools = [
     { key: 'select', icon: <SelectOutlined />, label: 'Select (V)' },
     { key: 'bbox', icon: <BorderOutlined />, label: 'Bounding Box (B)' },
-    { key: 'polygon', icon: <DrawSquareOutlined />, label: 'Polygon (P)' },
+    { key: 'polygon', icon: <EditOutlined />, label: 'Polygon (P)' },
     { key: 'keypoint', icon: <AimOutlined />, label: 'Keypoint (K)' },
   ]
 

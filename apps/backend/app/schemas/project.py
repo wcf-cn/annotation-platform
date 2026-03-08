@@ -59,5 +59,14 @@ class ProjectResponse(ProjectBase):
         from_attributes = True
 
 
+class ProjectStats(BaseModel):
+    """Project statistics for detail view"""
+    task_count: int = 0
+    image_count: int = 0
+    annotation_count: int = 0
+    pending_review_count: int = 0
+
+
 class ProjectDetailResponse(ProjectResponse):
     label_categories: List[LabelCategoryResponse] = []
+    stats: Optional[ProjectStats] = None

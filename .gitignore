@@ -64,3 +64,15 @@ htmlcov/
 .coverage.*
 coverage.xml
 *.cover
+
+# CodeBuddy
+.codebuddy/
+
+# Debug scripts
+debug_*.py
+reset_*.py
+
+# Temporary files
+tmp/
+openspec-offline/
+test-*.sh

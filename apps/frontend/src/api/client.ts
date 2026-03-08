@@ -45,10 +45,12 @@ api.interceptors.response.use(
           return api(originalRequest)
         }
       } catch (refreshError) {
-        // Refresh failed, clear tokens and redirect to login
+        // Refresh failed, clear tokens
         localStorage.removeItem('access_token')
         localStorage.removeItem('refresh_token')
-        window.location.href = '/login'
+        // 不在这里重定向，让上层的错误处理逻辑决定如何处理
+        // 这样 loadUser 可以捕获到错误并执行 logout
+        console.error('Token refresh failed:', refreshError)
       }
     }
 

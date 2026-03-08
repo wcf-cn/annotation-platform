@@ -10,7 +10,7 @@ from app.core.database import get_db
 from app.models.user import User
 from app.services.export import ExportService
 
-router = APIRouter()
+router = APIRouter(redirect_slashes=False)
 
 
 @router.get("/{project_id}/coco")

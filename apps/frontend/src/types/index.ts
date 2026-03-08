@@ -26,6 +26,14 @@ export interface Project {
   created_at: string
   updated_at: string
   label_categories?: LabelCategory[]
+  stats?: ProjectStats
+}
+
+export interface ProjectStats {
+  task_count: number
+  image_count: number
+  annotation_count: number
+  pending_review_count: number
 }
 
 export interface ProjectCreate {
@@ -122,9 +130,10 @@ export interface Image {
   width: number
   height: number
   format: string
+  project_id: string
   uploaded_by?: string
   created_at: string
-  metadata?: Record<string, unknown>
+  extra_data?: Record<string, unknown>
 }
 
 export interface Annotation {

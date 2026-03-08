@@ -1,47 +1,99 @@
-import { useState, useRef } from 'react'
-import { Upload, Card, Row, Col, Button, Modal, message, Image as AntImage } from 'antd'
+import { useState, useEffect } from 'react'
+import { Upload, Card, Row, Col, Button, Modal, message, Select, Form } from 'antd'
 import { PlusOutlined, DeleteOutlined, EyeOutlined } from '@ant-design/icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { imagesApi } from '../api/images'
-import type { Image } from '../types'
+import { projectsApi } from '../api/projects'
+import type { Image, Project } from '../types'
 
 export default function ImagesPage() {
   const queryClient = useQueryClient()
   const [previewImage, setPreviewImage] = useState<string | null>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [imageUrls, setImageUrls] = useState<Record<string, string>>({})
+  const [selectedProjectId, setSelectedProjectId] = useState<string | undefined>()
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false)
+  const [uploadForm] = Form.useForm()
 
-  const { data: images, isLoading } = useQuery({
-    queryKey: ['images'],
-    queryFn: () => imagesApi.list(0, 100),
+  const { data: projects } = useQuery({
+    queryKey: ['projects'],
+    queryFn: () => projectsApi.list(0, 100),
   })
 
+  const { data: images, isLoading } = useQuery({
+    queryKey: ['images', selectedProjectId],
+    queryFn: () => imagesApi.list({ skip: 0, limit: 100, project_id: selectedProjectId }),
+  })
+
+  // Load image blob URLs
+  useEffect(() => {
+    if (!images) return
+
+    const loadUrls = async () => {
+      const urls: Record<string, string> = {}
+      for (const image of images) {
+        try {
+          const url = await imagesApi.getFileUrl(image.id)
+          urls[image.id] = url
+        } catch (error) {
+          console.error(`Failed to load image ${image.id}:`, error)
+        }
+      }
+      setImageUrls(urls)
+    }
+
+    loadUrls()
+
+    // Cleanup blob URLs on unmount
+    return () => {
+      Object.values(imageUrls).forEach(url => {
+        URL.revokeObjectURL(url)
+      })
+    }
+  }, [images])
+
   const uploadMutation = useMutation({
-    mutationFn: imagesApi.upload,
+    mutationFn: ({ file, projectId }: { file: File; projectId: string }) =>
+      imagesApi.upload(file, projectId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['images'] })
-      message.success('Image uploaded successfully')
+      message.success('图片上传成功')
+      setIsUploadModalOpen(false)
+      uploadForm.resetFields()
     },
-    onError: () => message.error('Failed to upload image'),
+    onError: (error: any) => {
+      if (error?.response?.status === 403) {
+        message.error("您没有权限上传图片，请联系管理员")
+      } else if (error?.response?.data?.detail) {
+        message.error(error.response.data.detail)
+      } else {
+        message.error('上传图片失败')
+      }
+    },
   })
 
   const deleteMutation = useMutation({
     mutationFn: imagesApi.delete,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['images'] })
-      message.success('Image deleted successfully')
+      message.success('图片删除成功')
     },
-    onError: () => message.error('Failed to delete image'),
+    onError: () => message.error('删除图片失败'),
   })
 
-  const handleUpload = async (file: File) => {
-    uploadMutation.mutate(file)
-    return false
+  const handleUpload = async () => {
+    const values = await uploadForm.validateFields()
+    const file = values.file
+    if (!file) {
+      message.error('请选择要上传的图片')
+      return
+    }
+    uploadMutation.mutate({ file, projectId: values.project_id })
   }
 
   const handleDelete = (id: string) => {
     Modal.confirm({
-      title: 'Delete Image',
-      content: 'Are you sure you want to delete this image?',
+      title: '删除图片',
+      content: '确定要删除这张图片吗？',
       onOk: () => deleteMutation.mutate(id),
     })
   }
@@ -52,19 +104,27 @@ export default function ImagesPage() {
     return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
   }
 
+  const getProjectName = (projectId: string) => {
+    return projects?.find(p => p.id === projectId)?.name || '未知项目'
+  }
+
   return (
     <div>
-      <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between' }}>
-        <h1 style={{ margin: 0 }}>Images</h1>
-        <Upload
-          accept="image/*"
-          showUploadList={false}
-          beforeUpload={handleUpload}
-        >
-          <Button type="primary" icon={<PlusOutlined />}>
-            Upload Image
+      <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h1 style={{ margin: 0 }}>图片管理</h1>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Select
+            allowClear
+            placeholder="筛选项目"
+            style={{ width: 200 }}
+            value={selectedProjectId}
+            onChange={setSelectedProjectId}
+            options={projects?.map((p: Project) => ({ value: p.id, label: p.name }))}
+          />
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsUploadModalOpen(true)}>
+            上传图片
           </Button>
-        </Upload>
+        </div>
       </div>
 
       <Row gutter={[16, 16]}>
@@ -74,17 +134,21 @@ export default function ImagesPage() {
               hoverable
               cover={
                 <div style={{ height: 200, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f5f5f5' }}>
-                  <img
-                    src={imagesApi.getFileUrl(image.id)}
-                    alt={image.original_filename}
-                    style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
-                  />
+                  {imageUrls[image.id] ? (
+                    <img
+                      src={imageUrls[image.id]}
+                      alt={image.original_filename}
+                      style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+                    />
+                  ) : (
+                    <span style={{ color: '#999' }}>加载中...</span>
+                  )}
                 </div>
               }
               actions={[
                 <EyeOutlined
                   key="view"
-                  onClick={() => setPreviewImage(imagesApi.getFileUrl(image.id))}
+                  onClick={() => imageUrls[image.id] && setPreviewImage(imageUrls[image.id])}
                 />,
                 <DeleteOutlined
                   key="delete"
@@ -98,6 +162,9 @@ export default function ImagesPage() {
                   <div>
                     <div>{image.width} × {image.height}</div>
                     <div>{formatFileSize(image.file_size)}</div>
+                    <div style={{ color: '#1890ff', fontSize: 12 }}>
+                      {getProjectName(image.project_id)}
+                    </div>
                   </div>
                 }
               />
@@ -108,7 +175,7 @@ export default function ImagesPage() {
 
       {images?.length === 0 && !isLoading && (
         <div style={{ textAlign: 'center', padding: 48 }}>
-          <p>No images uploaded yet. Click "Upload Image" to add images.</p>
+          <p>暂无图片，点击"上传图片"添加图片</p>
         </div>
       )}
 
@@ -126,6 +193,47 @@ export default function ImagesPage() {
             style={{ width: '100%', maxHeight: '80vh', objectFit: 'contain' }}
           />
         )}
+      </Modal>
+
+      <Modal
+        title="上传图片"
+        open={isUploadModalOpen}
+        onOk={handleUpload}
+        onCancel={() => {
+          setIsUploadModalOpen(false)
+          uploadForm.resetFields()
+        }}
+        confirmLoading={uploadMutation.isPending}
+      >
+        <Form form={uploadForm} layout="vertical">
+          <Form.Item
+            name="project_id"
+            label="所属项目"
+            rules={[{ required: true, message: '请选择项目' }]}
+          >
+            <Select
+              placeholder="选择项目"
+              options={projects?.map((p: Project) => ({ value: p.id, label: p.name }))}
+            />
+          </Form.Item>
+          <Form.Item
+            name="file"
+            label="选择图片"
+            rules={[{ required: true, message: '请选择图片文件' }]}
+          >
+            <Upload
+              accept="image/*"
+              maxCount={1}
+              beforeUpload={(file) => {
+                uploadForm.setFieldValue('file', file)
+                return false
+              }}
+              onRemove={() => uploadForm.setFieldValue('file', undefined)}
+            >
+              <Button>选择文件</Button>
+            </Upload>
+          </Form.Item>
+        </Form>
       </Modal>
     </div>
   )

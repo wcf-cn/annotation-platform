@@ -40,8 +40,9 @@ export default function AnnotationWorkspace() {
   })
 
   // Get current image
-  const currentImage: (Image & { taskImageId: string }) | undefined = task?.task_images?.[currentImageIndex]?.image
-  const taskImageId = task?.task_images?.[currentImageIndex]?.id
+  const currentTaskImage = task?.task_images?.[currentImageIndex]
+  const currentImage = currentTaskImage?.image
+  const taskImageId = currentTaskImage?.id
 
   // Fetch annotations for current image
   const { data: annotations, isLoading: annotationsLoading } = useQuery({
@@ -60,8 +61,8 @@ export default function AnnotationWorkspace() {
   })
 
   const updateAnnotationMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<AnnotationData> }) =>
-      annotationsApi.update(id, data),
+    mutationFn: ({ id, data }: { id: string; data: AnnotationData }) =>
+      annotationsApi.update(id, { data }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['annotations', currentImage?.id] })
     },
@@ -161,14 +162,18 @@ export default function AnnotationWorkspace() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [selectedAnnotationId, currentImageIndex, task?.task_images, handleAnnotationDelete])
 
-  // Get labels from project
-  const labels = project?.label_categories?.flatMap((cat: LabelCategory) =>
-    cat.labels?.map((l: any) => ({
-      id: l.id,
+  // Get labels from project - LabelCategory doesn't have labels array, we use label_schema
+  const labels = project?.label_categories?.flatMap((cat: LabelCategory) => {
+    // Labels are stored in project's label_schema, not in LabelCategory
+    const categoryLabels = (project.label_schema?.categories as any[])?.find(
+      (c: any) => c.name === cat.name
+    )?.labels || []
+    return categoryLabels.map((l: any) => ({
+      id: l.id || l.name,
       name: l.name,
       color: l.color || cat.color,
-    })) || []
-  ) || []
+    }))
+  }) || []
 
   if (taskLoading) {
     return (
@@ -222,7 +227,7 @@ export default function AnnotationWorkspace() {
         <div style={{ flex: 1, position: 'relative' }}>
           {currentImage ? (
             <AnnotationCanvas
-              imageUrl={imagesApi.getFileUrl(currentImage.id)}
+              imageUrl={imagesApi.getFileUrlSync(currentImage.id)}
               annotations={annotations || []}
               selectedAnnotationId={selectedAnnotationId}
               onAnnotationCreate={handleAnnotationCreate}
@@ -273,7 +278,7 @@ export default function AnnotationWorkspace() {
                   }}
                 >
                   <img
-                    src={imagesApi.getFileUrl(ti.image.id)}
+                    src={imagesApi.getFileUrlSync(ti.image.id)}
                     alt=""
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />

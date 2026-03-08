@@ -37,9 +37,22 @@ export const useAuthStore = create<AuthState>()(
             refreshToken: tokens.refresh_token,
             isAuthenticated: true,
           })
-          await get().loadUser()
-        } finally {
+          
+          // 登录成功后立即加载用户信息
+          // 这样可以立即验证 token 是否有效，避免延迟到 App.tsx 调用时才发现问题
+          try {
+            const user = await authApi.getMe()
+            set({ user, isLoading: false })
+          } catch (error) {
+            // 如果加载用户信息失败，使用 logout 清理状态
+            console.error('Failed to load user info after login:', error)
+            get().logout()
+            set({ isLoading: false })
+            throw new Error('Login succeeded but failed to load user info')
+          }
+        } catch (error) {
           set({ isLoading: false })
+          throw error
         }
       },
 
@@ -67,14 +80,26 @@ export const useAuthStore = create<AuthState>()(
         const token = get().accessToken || localStorage.getItem('access_token')
         if (!token) return
 
+        // Don't load user if already loaded
+        if (get().user) return
+
+        // Don't reload if already loading
+        if (get().isLoading) return
+
         set({ isLoading: true })
         try {
           const user = await authApi.getMe()
-          set({ user, isAuthenticated: true })
-        } catch {
-          get().logout()
-        } finally {
+          set({ user, isAuthenticated: true, isLoading: false })
+        } catch (error) {
           set({ isLoading: false })
+          // Only logout on explicit 401 errors
+          if (error && typeof error === 'object' && 'response' in error) {
+            const axiosError = error as { response?: { status?: number } }
+            if (axiosError.response?.status === 401) {
+              console.warn('Token expired or invalid, logging out')
+              get().logout()
+            }
+          }
         }
       },
 

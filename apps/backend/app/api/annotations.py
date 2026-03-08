@@ -13,10 +13,10 @@ from app.models.image import Image
 from app.models.user import User
 from app.schemas.task import AnnotationCreate, AnnotationUpdate, AnnotationResponse
 
-router = APIRouter()
+router = APIRouter(redirect_slashes=False)
 
 
-@router.get("/", response_model=List[AnnotationResponse])
+@router.get("", response_model=List[AnnotationResponse])
 async def list_annotations(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
@@ -40,7 +40,7 @@ async def list_annotations(
     return result.scalars().all()
 
 
-@router.post("/", response_model=AnnotationResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=AnnotationResponse, status_code=status.HTTP_201_CREATED)
 async def create_annotation(
     annotation_in: AnnotationCreate,
     db: Annotated[AsyncSession, Depends(get_db)],

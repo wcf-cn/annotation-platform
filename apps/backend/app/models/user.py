@@ -36,7 +36,9 @@ class User(Base):
     )
 
     # Relationships
-    team: Mapped[Optional["Team"]] = relationship("Team", back_populates="members")
+    team: Mapped[Optional["Team"]] = relationship(
+        "Team", foreign_keys=[team_id], back_populates="members"
+    )
     led_teams: Mapped[List["Team"]] = relationship(
         "Team", foreign_keys="Team.leader_id", back_populates="leader"
     )

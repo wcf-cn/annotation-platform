@@ -191,13 +191,64 @@ class ONNXBackend(BaseBackend):
     async def predict_batch(
         self, images: List[Image.Image], **kwargs
     ) -> List[Dict[str, Any]]:
-        """Run inference on multiple images."""
-        # For now, process individually
-        # TODO: Implement true batch processing for better GPU utilization
-        results = []
+        """Run inference on multiple images with true batch processing."""
+        if not images:
+            return []
+
+        # Get prediction options
+        confidence_threshold = kwargs.get("confidence_threshold", self.confidence_threshold)
+        iou_threshold = kwargs.get("iou_threshold", self.iou_threshold)
+        labels = kwargs.get("labels", self.labels)
+
+        # Preprocess all images
+        preprocessed = []
+        original_sizes = []
+        scales = []
         for image in images:
-            result = await self.predict(image, **kwargs)
-            results.append(result)
+            self._validate_image(image)
+            input_tensor, original_size, scale = self._preprocess(image)
+            preprocessed.append(input_tensor)
+            original_sizes.append(original_size)
+            scales.append(scale)
+
+        # Stack into batch tensor
+        batch_tensor = np.vstack(preprocessed)
+        start_time = time.time()
+
+        # Run batch inference (in thread pool for async)
+        outputs = await asyncio.get_event_loop().run_in_executor(
+            None,
+            lambda: self._session.run(self._output_names, {self._input_name: batch_tensor}),
+        )
+
+        elapsed_ms = (time.time() - start_time) * 1000
+        self.logger.info(f"Batch inference completed: {len(images)} images in {elapsed_ms:.2f}ms")
+
+        # Postprocess each result
+        results = []
+        for i in range(len(images)):
+            # Extract outputs for this image
+            image_outputs = [output[i:i+1] for output in outputs]
+
+            annotations = self._postprocess(
+                image_outputs,
+                original_size=original_sizes[i],
+                scale=scales[i],
+                confidence_threshold=confidence_threshold,
+                iou_threshold=iou_threshold,
+                labels=labels,
+            )
+
+            results.append({
+                "annotations": annotations,
+                "model_type": self._model_type,
+                "metadata": {
+                    "input_size": self.input_size,
+                    "confidence_threshold": confidence_threshold,
+                    "iou_threshold": iou_threshold,
+                },
+            })
+
         return results
 
     def _preprocess(
@@ -450,6 +501,113 @@ class ONNXBackend(BaseBackend):
     def _postprocess_segmentation(
         self, output: np.ndarray, original_size: Tuple[int, int], labels: List[str]
     ) -> List[PredictionAnnotation]:
-        """Process segmentation output."""
-        # TODO: Implement segmentation postprocessing
-        return []
+        """Process segmentation output with polygon extraction."""
+        annotations = []
+
+        # Handle different output formats
+        # Output shape: (batch, num_classes, height, width) or (batch, height, width, num_classes)
+        if len(output.shape) == 4:
+            if output.shape[3] > output.shape[1]:
+                # HWC format, transpose to CHW
+                output = output.transpose(0, 3, 1, 2)
+
+        # Get segmentation mask for first image in batch
+        mask = output[0]  # Shape: (num_classes, height, width)
+
+        # If single channel, it's a class map
+        if len(mask.shape) == 2:
+            class_mask = mask
+        else:
+            # Multi-class: take argmax to get class map
+            class_mask = np.argmax(mask, axis=0)
+
+        # Get unique classes (excluding background)
+        unique_classes = np.unique(class_mask)
+        if 0 in unique_classes:
+            unique_classes = unique_classes[1:]  # Remove background
+
+        for class_id in unique_classes:
+            # Create binary mask for this class
+            binary_mask = (class_mask == class_id).astype(np.uint8)
+
+            # Resize to original size
+            try:
+                import cv2
+                binary_mask_resized = cv2.resize(
+                    binary_mask.astype(np.float32),
+                    (original_size[0], original_size[1]),
+                    interpolation=cv2.INTER_NEAREST,
+                )
+                binary_mask_resized = (binary_mask_resized > 0.5).astype(np.uint8)
+
+                # Find contours
+                contours, _ = cv2.findContours(
+                    binary_mask_resized,
+                    cv2.RETR_EXTERNAL,
+                    cv2.CHAIN_APPROX_SIMPLE,
+                )
+
+                # Convert contours to polygons
+                for contour in contours:
+                    # Skip small contours
+                    if cv2.contourArea(contour) < 100:
+                        continue
+
+                    # Simplify contour
+                    epsilon = 0.005 * cv2.arcLength(contour, True)
+                    approx = cv2.approxPolyDP(contour, epsilon, True)
+
+                    # Need at least 3 points for a polygon
+                    if len(approx) < 3:
+                        continue
+
+                    # Extract points
+                    points = approx.reshape(-1, 2).tolist()
+
+                    # Calculate confidence from mask
+                    confidence = float(binary_mask_resized.sum() / (original_size[0] * original_size[1]))
+
+                    label = labels[class_id] if class_id < len(labels) else f"class_{class_id}"
+
+                    data = PolygonData(points=points)
+
+                    annotations.append(
+                        PredictionAnnotation(
+                            type=AnnotationType.POLYGON,
+                            label=label,
+                            confidence=min(confidence * 10, 0.99),  # Scale up confidence
+                            data=data.model_dump(),
+                        )
+                    )
+
+            except ImportError:
+                # Fallback without OpenCV: return bounding box
+                rows = np.any(binary_mask, axis=1)
+                cols = np.any(binary_mask, axis=0)
+                if rows.any() and cols.any():
+                    y_min, y_max = np.where(rows)[0][[0, -1]]
+                    x_min, x_max = np.where(cols)[0][[0, -1]]
+
+                    # Scale to original size
+                    scale_x = original_size[0] / binary_mask.shape[1]
+                    scale_y = original_size[1] / binary_mask.shape[0]
+
+                    label = labels[class_id] if class_id < len(labels) else f"class_{class_id}"
+
+                    data = BBoxData(
+                        x=float(x_min * scale_x),
+                        y=float(y_min * scale_y),
+                        width=float((x_max - x_min) * scale_x),
+                        height=float((y_max - y_min) * scale_y),
+                    )
+
+                    annotations.append(
+                        PredictionAnnotation(
+                            type=AnnotationType.BBOX,
+                            label=label,
+                            confidence=0.8,
+                            data=data.model_dump(),
+                        )
+                    )
+
+        return annotations

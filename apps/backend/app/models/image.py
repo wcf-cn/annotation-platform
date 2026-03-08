@@ -11,6 +11,7 @@ from app.core.database import Base
 if TYPE_CHECKING:
     from app.models.task import TaskImage
     from app.models.annotation import Annotation
+    from app.models.project import Project
 
 
 class Image(Base):
@@ -28,12 +29,16 @@ class Image(Base):
     format: Mapped[str] = mapped_column(String(10), nullable=False)  # jpg, png, etc.
     checksum: Mapped[str] = mapped_column(String(64), nullable=False)  # SHA256
     extra_data: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE")
+    )
     uploaded_by: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     # Relationships
+    project: Mapped["Project"] = relationship("Project", back_populates="images")
     uploader: Mapped[Optional["User"]] = relationship("User", back_populates="uploaded_images")
     task_images: Mapped[List["TaskImage"]] = relationship(
         "TaskImage", back_populates="image", cascade="all, delete-orphan"

@@ -19,10 +19,10 @@ from app.schemas.task import (
     TaskImageResponse,
 )
 
-router = APIRouter()
+router = APIRouter(redirect_slashes=False)
 
 
-@router.get("/", response_model=List[TaskResponse])
+@router.get("", response_model=List[TaskResponse])
 async def list_tasks(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
@@ -46,7 +46,7 @@ async def list_tasks(
     return result.scalars().all()
 
 
-@router.post("/", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
 async def create_task(
     task_in: TaskCreate,
     db: Annotated[AsyncSession, Depends(get_db)],

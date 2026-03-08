@@ -19,20 +19,49 @@ export interface TokenResponse {
   token_type: string
 }
 
+export interface RegisterRequestRequest {
+  username: string
+  email: string
+  password: string
+  reason?: string
+}
+
+export interface RegistrationRequestResponse {
+  id: string
+  username: string
+  email: string
+  status: string
+  reason?: string
+  admin_note?: string
+  created_at: string
+  updated_at: string
+  reviewed_at?: string
+}
+
 export const authApi = {
   login: async (data: LoginRequest): Promise<TokenResponse> => {
-    const formData = new FormData()
-    formData.append('username', data.username)
-    formData.append('password', data.password)
+    const params = new URLSearchParams()
+    params.append('username', data.username)
+    params.append('password', data.password)
 
-    const response = await api.post<TokenResponse>('/auth/login', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
+    const response = await api.post<TokenResponse>('/auth/login', params, {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     })
     return response.data
   },
 
   register: async (data: RegisterRequest): Promise<User> => {
     const response = await api.post<User>('/auth/register', data)
+    return response.data
+  },
+
+  registerRequest: async (data: RegisterRequestRequest): Promise<RegistrationRequestResponse> => {
+    const response = await api.post<RegistrationRequestResponse>('/auth/register-request', data)
+    return response.data
+  },
+
+  getRegistrationRequestStatus: async (requestId: string): Promise<RegistrationRequestResponse> => {
+    const response = await api.get<RegistrationRequestResponse>(`/auth/register-request/${requestId}`)
     return response.data
   },
 

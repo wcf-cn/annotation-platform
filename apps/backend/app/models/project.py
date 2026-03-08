@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from app.models.user import User
     from app.models.task import Task
     from app.models.label import LabelCategory
+    from app.models.image import Image
 
 
 class Project(Base):
@@ -37,6 +38,9 @@ class Project(Base):
 
     # Relationships
     creator: Mapped["User"] = relationship("User", back_populates="projects")
+    images: Mapped[List["Image"]] = relationship(
+        "Image", back_populates="project", cascade="all, delete-orphan"
+    )
     tasks: Mapped[List["Task"]] = relationship(
         "Task", back_populates="project", cascade="all, delete-orphan"
     )

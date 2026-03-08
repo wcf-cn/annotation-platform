@@ -1,6 +1,6 @@
 import { Form, Input, Button, Card, message } from 'antd'
 import { UserOutlined, LockOutlined } from '@ant-design/icons'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
 import { useAuthStore } from '../stores/auth'
 
 export default function LoginPage() {
@@ -12,8 +12,13 @@ export default function LoginPage() {
       await login(values.username, values.password)
       message.success('Login successful!')
       navigate('/dashboard')
-    } catch (error) {
-      message.error('Invalid username or password')
+    } catch (error: any) {
+      // 如果是加载用户信息失败，显示不同的错误消息
+      if (error?.message === 'Login succeeded but failed to load user info') {
+        message.error('Login succeeded but failed to load user info. Please try again.')
+      } else {
+        message.error('Invalid username or password')
+      }
     }
   }
 
@@ -57,6 +62,10 @@ export default function LoginPage() {
               Login
             </Button>
           </Form.Item>
+
+          <div style={{ textAlign: 'center' }}>
+            Don't have an account? <Link to="/register">Register</Link>
+          </div>
         </Form>
       </Card>
     </div>

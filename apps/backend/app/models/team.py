@@ -25,7 +25,9 @@ class Team(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     # Relationships
-    members: Mapped[List["User"]] = relationship("User", back_populates="team")
+    members: Mapped[List["User"]] = relationship(
+        "User", foreign_keys="User.team_id", back_populates="team"
+    )
     leader: Mapped[Optional["User"]] = relationship(
         "User", foreign_keys=[leader_id], back_populates="led_teams"
     )

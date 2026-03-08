@@ -7,6 +7,7 @@ import {
   SettingOutlined,
   LogoutOutlined,
   DashboardOutlined,
+  TeamOutlined,
 } from '@ant-design/icons'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '../stores/auth'
@@ -43,6 +44,15 @@ export default function MainLayout({ children }: MainLayoutProps) {
       icon: <UserOutlined />,
       label: 'My Tasks',
     },
+    ...(user?.role === 'admin'
+      ? [
+          {
+            key: '/admin/registration-requests',
+            icon: <TeamOutlined />,
+            label: 'Registration Requests',
+          },
+        ]
+      : []),
   ]
 
   const userMenuItems = [

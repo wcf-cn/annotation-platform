@@ -13,9 +13,9 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.image import Image
 from app.models.user import User
-from app.schemas.task import ImageResponse, ImageDetailResponse
+from app.schemas.image import ImageResponse, ImageDetailResponse
 
-router = APIRouter()
+router = APIRouter(redirect_slashes=False)
 
 # Storage service (to be implemented with MinIO)
 # For now, use local filesystem
@@ -24,7 +24,7 @@ import hashlib
 from PIL import Image as PILImage
 
 
-async def save_image(file: UploadFile, user_id: uuid.UUID) -> Image:
+async def save_image(file: UploadFile, user_id: uuid.UUID, project_id: uuid.UUID) -> Image:
     """Save uploaded image and create Image record"""
     # Read file content
     content = await file.read()
@@ -61,24 +61,37 @@ async def save_image(file: UploadFile, user_id: uuid.UUID) -> Image:
         height=height,
         format=fmt,
         checksum=checksum,
+        project_id=project_id,
         uploaded_by=user_id,
     )
 
     return image
 
 
-@router.post("/", response_model=ImageResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=ImageResponse, status_code=status.HTTP_201_CREATED)
 async def upload_image(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
     file: UploadFile = File(...),
+    project_id: uuid.UUID = None,
 ) -> Image:
     """Upload a single image"""
+    # Validate project_id is provided
+    if project_id is None:
+        raise HTTPException(status_code=400, detail="项目 ID 必填")
+
     # Validate file type
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="File must be an image")
 
-    image = await save_image(file, current_user.id)
+    # Verify project exists
+    from app.models.project import Project
+    project_result = await db.execute(select(Project).where(Project.id == project_id))
+    project = project_result.scalar_one_or_none()
+    if not project:
+        raise HTTPException(status_code=404, detail="项目不存在")
+
+    image = await save_image(file, current_user.id, project_id)
     db.add(image)
     await db.commit()
     await db.refresh(image)
@@ -90,13 +103,25 @@ async def upload_images_batch(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
     files: List[UploadFile] = File(...),
+    project_id: uuid.UUID = None,
 ) -> List[Image]:
     """Upload multiple images"""
+    # Validate project_id is provided
+    if project_id is None:
+        raise HTTPException(status_code=400, detail="项目 ID 必填")
+
+    # Verify project exists
+    from app.models.project import Project
+    project_result = await db.execute(select(Project).where(Project.id == project_id))
+    project = project_result.scalar_one_or_none()
+    if not project:
+        raise HTTPException(status_code=404, detail="项目不存在")
+
     images = []
     for file in files:
         if not file.content_type or not file.content_type.startswith("image/"):
             continue
-        image = await save_image(file, current_user.id)
+        image = await save_image(file, current_user.id, project_id)
         db.add(image)
         images.append(image)
 
@@ -106,19 +131,22 @@ async def upload_images_batch(
     return images
 
 
-@router.get("/", response_model=List[ImageResponse])
+@router.get("", response_model=List[ImageResponse])
 async def list_images(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
+    project_id: Optional[uuid.UUID] = None,
     skip: int = 0,
     limit: int = 20,
 ) -> List[Image]:
-    result = await db.execute(
-        select(Image)
-        .order_by(Image.created_at.desc())
-        .offset(skip)
-        .limit(limit)
-    )
+    """List images, optionally filtered by project"""
+    query = select(Image).order_by(Image.created_at.desc())
+
+    if project_id is not None:
+        query = query.where(Image.project_id == project_id)
+
+    query = query.offset(skip).limit(limit)
+    result = await db.execute(query)
     return result.scalars().all()
 
 
